@@ -35,6 +35,9 @@ const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
   .map((s) => s.trim())
   .filter(Boolean);
 
+// Allow the GitHub Pages frontend to call this API.
+allowedOrigins.push('https://engineervarunofficial-a11y.github.io');
+
 app.use(
   cors({
     origin(origin, callback) {
