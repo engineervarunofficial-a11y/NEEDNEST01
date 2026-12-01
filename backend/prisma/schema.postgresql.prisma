@@ -1,0 +1,336 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("DONOR")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile                  UserProfile?
+  ngo                      NGO?
+  listings                 DonationListing[]
+  requests                 DonationRequest[]
+  notifications            Notification[]
+  savedListings            SavedListing[]
+  reportsFiled             Report[]          @relation("ReportsFiled")
+  reportsReviewed          Report[]          @relation("ReportsReviewed")
+  aiLogs                   AIExecutionLog[]
+  aiApprovalsReviewed      AIApproval[]      @relation("AIApprovalsReviewed")
+  ngoVerificationsReviewed NGOVerification[] @relation("NGOVerificationsReviewed")
+  adminAuditLogs           AdminAuditLog[]
+  supportMessages          SupportMessage[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+model UserProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  phone       String?
+  address     String?
+  city        String?
+  state       String?
+  bio         String?
+  avatarUrl   String?
+  notifyInApp Boolean  @default(true)
+  notifyEmail Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([city])
+}
+
+model NGO {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  name               String
+  logoUrl            String?
+  description        String
+  registrationNumber String
+  address            String
+  city               String
+  areasServed        String
+  email              String
+  phone              String
+  website            String?
+  acceptedCategories String
+  operatingHours     String?
+  collectionInfo     String?
+  verificationStatus String   @default("PENDING")
+  isDemo             Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verifications NGOVerification[]
+  requests      DonationRequest[]
+
+  @@index([verificationStatus])
+  @@index([city])
+}
+
+model NGOVerification {
+  id           String    @id @default(uuid())
+  ngoId        String
+  documentType String
+  documentRef  String
+  notes        String?
+  status       String    @default("PENDING")
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  ngo        NGO   @relation(fields: [ngoId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("NGOVerificationsReviewed", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([ngoId])
+  @@index([status])
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  slug        String   @unique
+  name        String
+  description String
+  icon        String
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  listings DonationListing[]
+}
+
+model DonationListing {
+  id                  String    @id @default(uuid())
+  donorId             String
+  categoryId          String
+  categorySlug        String
+  title               String
+  description         String
+  condition           String
+  quantityTotal       Int       @default(1)
+  quantityAvailable   Int       @default(1)
+  unit                String    @default("items")
+  locationCity        String
+  locationArea        String
+  pickupNotes         String?
+  status              String    @default("AVAILABLE")
+  isDemo              Boolean   @default(false)
+  foodSafetyConfirmed Boolean   @default(false)
+  expiryDate          DateTime?
+  storageConditions   String?
+  packagingStatus     String?
+  highRiskFood        Boolean   @default(false)
+  metadataJson        String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  donor    User              @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  category Category          @relation(fields: [categoryId], references: [id])
+  images   DonationImage[]
+  requests DonationRequest[]
+  savedBy  SavedListing[]
+  reports  Report[]
+  aiLogs   AIExecutionLog[]
+
+  @@index([categorySlug])
+  @@index([status])
+  @@index([locationCity])
+  @@index([createdAt])
+}
+
+model DonationImage {
+  id        String   @id @default(uuid())
+  listingId String
+  url       String
+  altText   String?
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  listing DonationListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
+}
+
+model DonationRequest {
+  id                String   @id @default(uuid())
+  listingId         String
+  requesterId       String
+  ngoId             String?
+  quantityRequested Int      @default(1)
+  message           String?
+  status            String   @default("PENDING")
+  rejectionReason   String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  listing   DonationListing     @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  requester User                @relation(fields: [requesterId], references: [id], onDelete: Cascade)
+  ngo       NGO?                @relation(fields: [ngoId], references: [id], onDelete: SetNull)
+  pickup    PickupCoordination?
+
+  @@index([listingId])
+  @@index([requesterId])
+  @@index([status])
+}
+
+model PickupCoordination {
+  id                   String    @id @default(uuid())
+  requestId            String    @unique
+  proposedDate         String?
+  proposedWindow       String?
+  pickupAddress        String?
+  contactNote          String?
+  confirmedByDonor     Boolean   @default(false)
+  confirmedByRequester Boolean   @default(false)
+  scheduledAt          DateTime?
+  completedAt          DateTime?
+  notes                String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  request DonationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model SavedListing {
+  id        String   @id @default(uuid())
+  userId    String
+  listingId String
+  createdAt DateTime @default(now())
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing DonationListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@index([userId])
+}
+
+model AIExecutionLog {
+  id               String   @id @default(uuid())
+  agentName        String
+  tier             String
+  actionType       String
+  userId           String?
+  listingId        String?
+  ngoId            String?
+  inputSummary     String
+  outputJson       String
+  reasoningSummary String
+  confidence       Float?
+  status           String   @default("EXECUTED")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user      User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  listing   DonationListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  approvals AIApproval[]
+
+  @@index([agentName])
+  @@index([tier])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model AIApproval {
+  id            String    @id @default(uuid())
+  logId         String
+  targetType    String
+  targetId      String
+  riskTier      String
+  summary       String
+  status        String    @default("PENDING")
+  reviewerId    String?
+  reviewerNotes String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  log      AIExecutionLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+  reviewer User?          @relation("AIApprovalsReviewed", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([riskTier])
+}
+
+model AdminAuditLog {
+  id          String   @id @default(uuid())
+  adminId     String
+  action      String
+  targetType  String
+  targetId    String
+  detailsJson String?
+  createdAt   DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([createdAt])
+}
+
+model Report {
+  id              String   @id @default(uuid())
+  reporterId      String?
+  listingId       String?
+  targetUserId    String?
+  type            String
+  reason          String
+  details         String?
+  status          String   @default("OPEN")
+  reviewedById    String?
+  resolutionNotes String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  reporter   User?            @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: SetNull)
+  reviewedBy User?            @relation("ReportsReviewed", fields: [reviewedById], references: [id], onDelete: SetNull)
+  listing    DonationListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SupportMessage {
+  id        String   @id @default(uuid())
+  userId    String?
+  name      String
+  email     String
+  subject   String
+  message   String
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
