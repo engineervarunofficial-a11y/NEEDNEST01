@@ -1,15 +1,12 @@
-// Seeds demo data ONLY when the database has no users yet (safe to run on every deploy).
 import { PrismaClient } from '@prisma/client';
+import { execSync } from 'child_process';
 
 const prisma = new PrismaClient();
-try {
-  const users = await prisma.user.count();
-  if (users === 0) {
-    console.log('Empty database detected - seeding demo data...');
-    await import('./seed.js');
-  } else {
-    console.log(`Database already has ${users} users - skipping seed.`);
-  }
-} finally {
-  await prisma.$disconnect();
+const users = await prisma.user.count();
+await prisma.$disconnect();
+if (users < 4) {
+  console.log('Seeding demo data...');
+  execSync('node prisma/seed.js', { stdio: 'inherit' });
+} else {
+  console.log(`Already ${users} users - skipping seed.`);
 }
