@@ -36,6 +36,8 @@ jobs:
         working-directory: frontend
         env:
           VITE_API_BASE_URL: https://neednest-app.onrender.com
+          VITE_BASE: /NEEDNEST01/
+
         run: npm run build
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
